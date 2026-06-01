@@ -1,0 +1,30 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# Testing
+/coverage
+
+# Next.js Build Outputs
+/.next/
+/out/
+
+# Production Build
+/build
+
+# Debug Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local Environmental Credentials (Secrets)
+.env*.local
+.env
+
+# OS Metadata
+.DS_Store
+*.pem
+
+# User Builds
+/builds/

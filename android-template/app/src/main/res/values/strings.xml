@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Configurable parameters replaced dynamically by the build API -->
+    <string name="app_name">AppForge AI App</string>
+    <string name="target_website_url">https://example.com</string>
+</resources>
