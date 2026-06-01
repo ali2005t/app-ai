@@ -1,7 +1,8 @@
 import React, { useState, useRef } from "react";
 import styles from "./Dashboard.module.css";
 import { translations, Language } from "../utils/locales";
-import { deleteUserApp, logBroadcastNotification } from "../utils/firebase";
+import { deleteUserApp, logBroadcastNotification, auth, signOut } from "../utils/firebase";
+import { AuthenticatedUser } from "../app/page";
 
 export interface AppConfig {
   id: string;
@@ -30,6 +31,8 @@ interface DashboardProps {
   apps: AppConfig[];
   setApps: React.Dispatch<React.SetStateAction<AppConfig[]>>;
   editApp: (app: AppConfig) => void;
+  user: AuthenticatedUser;
+  setUser: React.Dispatch<React.SetStateAction<AuthenticatedUser | null>>;
 }
 
 export default function Dashboard({
@@ -38,6 +41,8 @@ export default function Dashboard({
   apps,
   setApps,
   editApp,
+  user,
+  setUser,
 }: DashboardProps) {
   const t = translations[lang];
   const isRtl = t.dir === "rtl";
@@ -77,7 +82,7 @@ export default function Dashboard({
     const appName = targetApp ? targetApp.name : "Unknown App";
 
     // Save notification broadcast event record permanently in Firestore / LocalStorage logs
-    await logBroadcastNotification(pushAppId, appName, pushTitle, pushMsg);
+    await logBroadcastNotification(user.uid, pushAppId, appName, pushTitle, pushMsg);
 
     // Simulate OneSignal / Firebase dispatch API
     setTimeout(() => {
@@ -101,8 +106,18 @@ export default function Dashboard({
         : "Are you sure you want to permanently delete this application?"
     );
     if (confirmation) {
-      await deleteUserApp(appId);
+      await deleteUserApp(user.uid, appId);
       setApps(apps.filter((app) => app.id !== appId));
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (auth) {
+      await signOut(auth);
+    } else {
+      localStorage.removeItem("appforge_current_mock_user");
+      setUser(null);
+      window.location.reload();
     }
   };
 
@@ -132,6 +147,22 @@ export default function Dashboard({
           <p className={styles.subtitle}>{t.dashSub}</p>
         </div>
         <div className={styles.toolbarActions}>
+          <div className={styles.userProfileCard}>
+            {user.photoURL ? (
+              <img src={user.photoURL} className={styles.userAvatar} alt="Profile" />
+            ) : (
+              <div className={styles.userInitialAvatar}>
+                {user.displayName?.substring(0, 1).toUpperCase() || "U"}
+              </div>
+            )}
+            <div className={styles.userInfoText}>
+              <span className={styles.userDisplayName}>{user.displayName}</span>
+              <span className={styles.userEmail}>{user.email}</span>
+            </div>
+            <button className={styles.btnLogout} onClick={handleSignOut} title={isRtl ? "تسجيل الخروج" : "Sign Out"}>
+              🚪
+            </button>
+          </div>
           <button className={`${styles.btnAction} ${styles.btnActionPrimary}`} onClick={() => setView("builder")}>
             <span style={{ fontSize: "1.2rem", fontWeight: "bold" }}>+</span>
             <span>{t.btnNewApp}</span>

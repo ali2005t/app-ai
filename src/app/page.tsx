@@ -5,14 +5,25 @@ import LandingPage from "../components/LandingPage";
 import Dashboard, { AppConfig } from "../components/Dashboard";
 import AppBuilder from "../components/AppBuilder";
 import { Language, translations } from "../utils/locales";
-import { fetchUserApps, saveUserApp } from "../utils/firebase";
+import { fetchUserApps, saveUserApp, auth } from "../utils/firebase";
+import { onAuthStateChanged } from "firebase/auth";
+import AuthModal from "../components/AuthModal";
+
+export interface AuthenticatedUser {
+  uid: string;
+  email: string;
+  displayName?: string;
+  photoURL?: string;
+}
 
 export default function Home() {
   // Global States
+  const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [view, setView] = useState<"landing" | "dashboard" | "builder">("landing");
   const [lang, setLang] = useState<Language>("ar");
   const [builderInitialUrl, setBuilderInitialUrl] = useState("");
   const [appToEdit, setAppToEdit] = useState<AppConfig | null>(null);
+  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
   // Dynamic Apps List loaded from Firebase Database/Fallback
   const [apps, setApps] = useState<AppConfig[]>([]);
@@ -24,18 +35,48 @@ export default function Home() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // Load applications from Firebase Firestore/Fallback on mount
+  // Track Firebase live authentication state changes
   useEffect(() => {
+    if (auth) {
+      const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+        if (firebaseUser) {
+          setUser({
+            uid: firebaseUser.uid,
+            email: firebaseUser.email || "",
+            displayName: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "User",
+            photoURL: firebaseUser.photoURL || undefined,
+          });
+        } else {
+          setUser(null);
+          setApps([]);
+        }
+        setIsLoadingAuth(false);
+      });
+      return () => unsubscribe();
+    } else {
+      // Local Fallback checking
+      const saved = localStorage.getItem("appforge_current_mock_user");
+      if (saved) {
+        setUser(JSON.parse(saved));
+      }
+      setIsLoadingAuth(false);
+    }
+  }, []);
+
+  // Load user-specific applications from Firestore/Fallback on successful login
+  useEffect(() => {
+    if (!user) return;
+    const userId = user.uid;
     async function loadApps() {
       try {
-        const fetched = await fetchUserApps();
+        const fetched = await fetchUserApps(userId);
         if (fetched.length > 0) {
           setApps(fetched);
         } else {
-          // Initialize with a beautiful demo app in Firestore/LocalStorage
+          // Initialize with a beautiful demo app in Firestore/LocalStorage under their UID
           const demoApp: AppConfig = {
             id: "demo-app-1",
-            name: "سوق الخليج | Souq Gulf",
+            name: lang === "ar" ? "سوق الخليج | Souq Gulf" : "Gulf Souq App",
             url: "https://souqgulf.com",
             packageName: "com.souqgulf.app",
             version: "1.2.0",
@@ -52,7 +93,7 @@ export default function Home() {
             status: "Ready",
             createdAt: "May 25, 2026",
           };
-          await saveUserApp(demoApp);
+          await saveUserApp(userId, demoApp);
           setApps([demoApp]);
         }
       } catch (err) {
@@ -60,7 +101,7 @@ export default function Home() {
       }
     }
     loadApps();
-  }, []);
+  }, [user, lang]);
 
   // Handle Edit Config action
   const handleEditApp = (app: AppConfig) => {
@@ -75,6 +116,41 @@ export default function Home() {
     }
     setView(viewName);
   };
+
+  const handleAuthSuccess = (loggedUser: AuthenticatedUser) => {
+    setUser(loggedUser);
+    if (!auth) {
+      localStorage.setItem("appforge_current_mock_user", JSON.stringify(loggedUser));
+    }
+    setView("landing");
+  };
+
+  // Graceful loading spinner while Auth checks finalize
+  if (isLoadingAuth) {
+    return (
+      <div style={{
+        minHeight: "100vh",
+        background: "#060813",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        color: "var(--text-light)",
+        fontFamily: "var(--font-cairo)"
+      }}>
+        <div style={{ textAlign: "center" }}>
+          <span style={{ fontSize: "3rem", display: "block", animation: "spin 2s linear infinite" }}>⚙️</span>
+          <p style={{ marginTop: "1rem", color: "var(--text-secondary)", fontSize: "0.95rem" }}>
+            {lang === "ar" ? "جاري تحميل المنصة وتأمين الاتصال..." : "Loading platform and establishing secure connection..."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Force authentication login overlay if unauthenticated
+  if (!user) {
+    return <AuthModal lang={lang} onAuthSuccess={handleAuthSuccess} />;
+  }
 
   return (
     <main style={{ minHeight: "100vh", position: "relative" }}>
@@ -95,6 +171,8 @@ export default function Home() {
           apps={apps}
           setApps={setApps}
           editApp={handleEditApp}
+          user={user}
+          setUser={setUser}
         />
       )}
 
@@ -108,6 +186,7 @@ export default function Home() {
           setInitialUrl={setBuilderInitialUrl}
           appToEdit={appToEdit}
           setAppToEdit={setAppToEdit}
+          user={user}
         />
       )}
     </main>

@@ -13,6 +13,7 @@ interface AppBuilderProps {
   setInitialUrl: (url: string) => void;
   appToEdit: AppConfig | null;
   setAppToEdit: (app: AppConfig | null) => void;
+  user: { uid: string };
 }
 
 const COLOR_PRESETS = [
@@ -32,6 +33,7 @@ export default function AppBuilder({
   setInitialUrl,
   appToEdit,
   setAppToEdit,
+  user,
 }: AppBuilderProps) {
   const t = translations[lang];
   const isRtl = t.dir === "rtl";
@@ -231,7 +233,7 @@ export default function AppBuilder({
     };
 
     // Save configuration directly to live Firebase Firestore / LocalStorage Fallback
-    await saveUserApp(newApp);
+    await saveUserApp(user.uid, newApp);
 
     if (appToEdit) {
       setApps(apps.map(app => (app.id === appToEdit.id ? newApp : app)));
